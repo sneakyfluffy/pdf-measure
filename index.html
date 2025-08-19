@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Measure - Mierzenie odległości w PDF</title>
+    <link rel="stylesheet" href="styles.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>PDF Measure</h1>
+            <p>Wybierz dokument PDF i mierz odległości między punktami</p>
+        </header>
+
+        <div class="controls">
+            <div class="file-upload">
+                <label for="pdfFile" class="upload-btn">
+                    <span>📁 Wybierz plik PDF</span>
+                    <input type="file" id="pdfFile" accept=".pdf" />
+                </label>
+            </div>
+
+            <div class="page-controls" id="pageControls" style="display: none;">
+                <button id="prevPage" class="btn">⬅ Poprzednia</button>
+                <span id="pageInfo">Strona 1 z 1</span>
+                <button id="nextPage" class="btn">Następna ➡</button>
+            </div>
+
+            <div class="scale-controls" id="scaleControls" style="display: none;">
+                <label for="scaleInput">Skala:</label>
+                <input type="number" id="scaleInput" value="1" step="0.1" min="0.1" max="5">
+                <button id="zoomIn" class="btn">🔍+</button>
+                <button id="zoomOut" class="btn">🔍-</button>
+                <button id="resetZoom" class="btn">↻ Reset</button>
+            </div>
+
+            <div class="measurement-controls" id="measurementControls" style="display: none;">
+                <button id="clearMeasurements" class="btn btn-danger">🗑 Wyczyść pomiary</button>
+                <div class="unit-selector">
+                    <label for="unitSelect">Jednostka:</label>
+                    <select id="unitSelect">
+                        <option value="px">piksele</option>
+                        <option value="cm">centymetry</option>
+                        <option value="mm">milimetry</option>
+                        <option value="in">cale</option>
+                    </select>
+                </div>
+                <div class="dpi-input">
+                    <label for="dpiInput">DPI:</label>
+                    <input type="number" id="dpiInput" value="96" min="72" max="300">
+                </div>
+            </div>
+        </div>
+
+        <div class="pdf-container" id="pdfContainer">
+            <div class="placeholder">
+                <div class="placeholder-icon">📄</div>
+                <p>Wybierz plik PDF aby rozpocząć pomiary</p>
+                <p class="instructions">
+                    Instrukcje:<br>
+                    1. Wybierz plik PDF<br>
+                    2. Kliknij pierwszy punkt na dokumencie<br>
+                    3. Kliknij drugi punkt aby zmierzyć odległość<br>
+                    4. Wyniki będą wyświetlane na żywo
+                </p>
+            </div>
+            <canvas id="pdfCanvas" style="display: none;"></canvas>
+            <canvas id="measureCanvas" style="display: none;"></canvas>
+        </div>
+
+        <div class="measurements-panel" id="measurementsPanel" style="display: none;">
+            <h3>Pomiary</h3>
+            <div id="measurementsList"></div>
+        </div>
+
+        <div class="status" id="status"></div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
