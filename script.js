@@ -11,6 +11,7 @@ class PDFMeasure {
         this.measurements = [];
         this.currentMeasurement = null;
         this.measurementId = 0;
+        this.baseViewport = null; // Viewport przy skali 1.0
         
         this.initializeElements();
         this.bindEvents();
@@ -105,6 +106,11 @@ class PDFMeasure {
         
         try {
             const page = await this.pdf.getPage(this.currentPage);
+            
+            // Zapisz viewport bazowy (skala 1.0) dla przeliczania koordynatów
+            this.baseViewport = page.getViewport({ scale: 1.0 });
+            
+            // Aktualny viewport z aktualną skalą
             const viewport = page.getViewport({ scale: this.scale });
             
             // Ustaw rozmiary canvas
@@ -124,7 +130,7 @@ class PDFMeasure {
             this.prevPageBtn.disabled = this.currentPage === 1;
             this.nextPageBtn.disabled = this.currentPage === this.totalPages;
             
-            // Odśwież pomiary
+            // Odśwież pomiary z przeliczeniem koordynatów
             this.redrawMeasurements();
             
             this.isLoaded = true;
@@ -182,28 +188,32 @@ class PDFMeasure {
     }
     
     handleCanvasClick(event) {
-        if (!this.isLoaded) return;
+        if (!this.isLoaded || !this.baseViewport) return;
         
         const rect = this.pdfCanvas.getBoundingClientRect();
-        const x = event.clientX - rect.left;
-        const y = event.clientY - rect.top;
+        const canvasX = event.clientX - rect.left;
+        const canvasY = event.clientY - rect.top;
+        
+        // Przelicz koordynaty canvas na koordynaty PDF (niezależne od skali)
+        const pdfX = (canvasX / this.scale);
+        const pdfY = (canvasY / this.scale);
         
         if (!this.currentMeasurement) {
             // Pierwszy punkt
             this.currentMeasurement = {
                 id: ++this.measurementId,
                 page: this.currentPage,
-                point1: { x, y },
-                point2: null,
+                pdfPoint1: { x: pdfX, y: pdfY }, // Koordynaty PDF
+                pdfPoint2: null,
                 distance: 0
             };
             this.showStatus('Wybierz drugi punkt aby zmierzyć odległość.', 'info');
         } else {
             // Drugi punkt
-            this.currentMeasurement.point2 = { x, y };
-            this.currentMeasurement.distance = this.calculateDistance(
-                this.currentMeasurement.point1,
-                this.currentMeasurement.point2
+            this.currentMeasurement.pdfPoint2 = { x: pdfX, y: pdfY };
+            this.currentMeasurement.distance = this.calculatePDFDistance(
+                this.currentMeasurement.pdfPoint1,
+                this.currentMeasurement.pdfPoint2
             );
             
             this.measurements.push({ ...this.currentMeasurement });
@@ -217,27 +227,45 @@ class PDFMeasure {
         this.redrawMeasurements();
     }
     
+    calculatePDFDistance(point1, point2) {
+        const dx = point2.x - point1.x;
+        const dy = point2.y - point1.y;
+        return Math.sqrt(dx * dx + dy * dy);
+    }
+    
+    // Przelicz koordynaty PDF na koordynaty canvas dla aktualnej skali
+    pdfToCanvasCoords(pdfPoint) {
+        return {
+            x: pdfPoint.x * this.scale,
+            y: pdfPoint.y * this.scale
+        };
+    }
+    
     calculateDistance(point1, point2) {
         const dx = point2.x - point1.x;
         const dy = point2.y - point1.y;
         return Math.sqrt(dx * dx + dy * dy);
     }
     
-    convertDistance(distanceInPixels) {
+    convertDistance(distanceInPDFUnits) {
         const unit = this.unitSelect.value;
         const dpi = parseInt(this.dpiInput.value);
         
+        // PDF.js używa punktów (points) jako podstawową jednostkę
+        // 1 punkt = 1/72 cala
+        const pointsToInches = distanceInPDFUnits / 72;
+        
         switch (unit) {
             case 'px':
-                return distanceInPixels;
+                return pointsToInches * dpi;
             case 'in':
-                return distanceInPixels / dpi;
+                return pointsToInches;
             case 'cm':
-                return (distanceInPixels / dpi) * 2.54;
+                return pointsToInches * 2.54;
             case 'mm':
-                return (distanceInPixels / dpi) * 25.4;
+                return pointsToInches * 25.4;
             default:
-                return distanceInPixels;
+                return distanceInPDFUnits;
         }
     }
     
@@ -257,12 +285,31 @@ class PDFMeasure {
         this.measurements
             .filter(m => m.page === this.currentPage)
             .forEach(measurement => {
-                this.drawMeasurement(measurement, '#2196F3', false);
+                // Przelicz koordynaty PDF na koordynaty canvas
+                const canvasPoint1 = this.pdfToCanvasCoords(measurement.pdfPoint1);
+                const canvasPoint2 = measurement.pdfPoint2 ? this.pdfToCanvasCoords(measurement.pdfPoint2) : null;
+                
+                const canvasMeasurement = {
+                    ...measurement,
+                    point1: canvasPoint1,
+                    point2: canvasPoint2
+                };
+                
+                this.drawMeasurement(canvasMeasurement, '#2196F3', false);
             });
         
         // Rysuj aktualny pomiar
         if (this.currentMeasurement && this.currentMeasurement.page === this.currentPage) {
-            this.drawMeasurement(this.currentMeasurement, '#ff4444', true);
+            const canvasPoint1 = this.pdfToCanvasCoords(this.currentMeasurement.pdfPoint1);
+            const canvasPoint2 = this.currentMeasurement.pdfPoint2 ? this.pdfToCanvasCoords(this.currentMeasurement.pdfPoint2) : null;
+            
+            const canvasMeasurement = {
+                ...this.currentMeasurement,
+                point1: canvasPoint1,
+                point2: canvasPoint2
+            };
+            
+            this.drawMeasurement(canvasMeasurement, '#ff4444', true);
         }
     }
     
@@ -332,8 +379,8 @@ class PDFMeasure {
                 <div class="measurement-distance">${this.formatDistance(measurement.distance)}</div>
                 <div class="measurement-coords">
                     Pomiar #${measurement.id} - Strona ${measurement.page}<br>
-                    Punkt 1: (${Math.round(measurement.point1.x)}, ${Math.round(measurement.point1.y)})<br>
-                    Punkt 2: (${Math.round(measurement.point2.x)}, ${Math.round(measurement.point2.y)})
+                    Punkt 1: (${Math.round(measurement.pdfPoint1.x)}, ${Math.round(measurement.pdfPoint1.y)})<br>
+                    Punkt 2: (${Math.round(measurement.pdfPoint2.x)}, ${Math.round(measurement.pdfPoint2.y)})
                 </div>
             `;
             
@@ -452,8 +499,8 @@ class PDFMeasure {
             measurements: this.measurements.map(m => ({
                 id: m.id,
                 page: m.page,
-                point1: m.point1,
-                point2: m.point2,
+                pdfPoint1: m.pdfPoint1,
+                pdfPoint2: m.pdfPoint2,
                 distance: this.formatDistance(m.distance)
             }))
         };
